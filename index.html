@@ -1206,7 +1206,7 @@ async function confirmBooking(){
   }
   document.getElementById('step3').classList.add('hidden');
   document.getElementById('stepDone').classList.remove('hidden');
-  document.getElementById('doneMsg').textContent=`${selSvc.name} on ${fmt(selDate)} at ${selSlot} — estimated total $${calcTotal()}. God bless, ${name.split(' ')[0]} — see you then!`;
+  document.getElementById('doneMsg').textContent=`${selSvc.name} on ${fmt(selDate)} at ${selSlot} — estimated total $${calcTotal()}. See you then, ${name.split(' ')[0]}!`;
   btn.disabled=false;btn.textContent='Confirm booking';
 }
 function resetFlow(){
