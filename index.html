@@ -326,7 +326,7 @@ footer{border-top:1px solid var(--gold-line);padding:44px 0 34px;text-align:cent
       <a class="btn ghost" href="https://app.squareup.com/gift/ML23MVDAVFZCF/order" target="_blank" rel="noopener">🎁 Gift cards</a>
     </div>
     <div class="badges">
-      <span><i>✦</i> Premium Products</span>
+      <span><i>✧</i> Premium Products</span>
       <span><i><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" style="display:block"><path d="M12 2l8 3v6c0 5-3.5 9.5-8 11-4.5-1.5-8-6-8-11V5l8-3z"/></svg></i> Attention to Detail</span>
       <span><i>◷</i> Reliable & On Time</span>
       <span><i>👍</i> Satisfaction Guaranteed</span>
@@ -1039,7 +1039,6 @@ function pickSvc(id){
   deniedSlot=null;
   syncTwoVehiclesUI();
   renderPickers();
-  if(selSvc && !selSvc.addonsOnly) goStep(2);
 }
 function toggleAddon(id){
   const i=selAddons.indexOf(id);
