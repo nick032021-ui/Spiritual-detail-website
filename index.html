@@ -507,7 +507,7 @@ footer{border-top:1px solid var(--gold-line);padding:44px 0 34px;text-align:cent
           <div><label for="fName">Name</label><input id="fName" autocomplete="name" placeholder="Full name"></div>
           <div><label for="fPhone">Phone</label><input id="fPhone" autocomplete="tel" inputmode="tel" placeholder="(951) 555-5555"></div>
           <div><label for="fVeh">Vehicle</label><input id="fVeh" placeholder="Year, make & model — e.g. 2019 BMW 340i"></div>
-          <div id="descWrap" class="hidden"><label for="fDesc">Description <span style="color:#ff6b6b">*</span> <span style="opacity:.6;text-transform:none">(second car — required)</span></label><textarea id="fDesc" rows="2" placeholder="Second car — year, make & model" oninput="renderSummary()" style="width:100%;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:11px;color:var(--white);font-size:14px;resize:vertical"></textarea></div>
+          <div id="descWrap" class="hidden"><label for="fDesc">Vehicle <span style="color:#ff6b6b">*</span> <span style="opacity:.6;text-transform:none">(second car — required)</span></label><input id="fDesc" placeholder="Year, make & model — e.g. 2019 BMW 340i" oninput="renderSummary()"></div>
         </div>
         <div class="summary" id="sum" style="margin-top:16px"></div>
         <div class="err" id="formErr"></div>
