@@ -549,8 +549,11 @@ footer{border-top:1px solid var(--gold-line);padding:44px 0 34px;text-align:cent
     <h3>Owner Login</h3>
     <p style="color:var(--fog);font-size:13px">Enter your 4-digit PIN to manage availability and view bookings.</p>
     <input id="pinInput" inputmode="numeric" maxlength="4" placeholder="••••">
-    <input id="secretInput" type="password" placeholder="Database secret" autocomplete="off" style="letter-spacing:normal;text-align:left;font-size:14px;margin-top:0">
-    <div style="color:var(--fog);font-size:12px;margin:4px 0 2px">Paste your Firebase database secret to view bookings. Leave blank to manage availability only — once entered, it is saved on this device, so next time you only need your PIN.</div>
+    <div id="secretWrap">
+      <input id="secretInput" type="password" placeholder="Database secret" autocomplete="off" style="letter-spacing:normal;text-align:left;font-size:14px;margin-top:0">
+      <div style="color:var(--fog);font-size:12px;margin:4px 0 2px">Paste your Firebase database secret to view bookings. Leave blank to manage availability only — once entered, it is saved on this device, so next time you only need your PIN.</div>
+    </div>
+    <div id="secretSavedNote" style="display:none;color:var(--fog);font-size:12px;margin:4px 0 2px">Secret saved on this device — just enter your PIN.</div>
     <div class="err" id="pinErr"></div>
     <div class="modal-actions">
       <button class="btn ghost" onclick="closePin()">Cancel</button>
@@ -1219,7 +1222,7 @@ function resetFlow(){
 }
 
 /* ================= admin ================= */
-function openPin(e){e.preventDefault();document.getElementById('pinModal').classList.add('open');document.getElementById('pinInput').focus();}
+function openPin(e){e.preventDefault();const hasSecret=!!dbSecret();document.getElementById('secretWrap').style.display=hasSecret?'none':'block';document.getElementById('secretSavedNote').style.display=hasSecret?'block':'none';document.getElementById('pinModal').classList.add('open');document.getElementById('pinInput').focus();}
 function closePin(){document.getElementById('pinModal').classList.remove('open');document.getElementById('pinErr').textContent='';document.getElementById('pinInput').value='';document.getElementById('secretInput').value='';}
 function checkPin(){
   const v=document.getElementById('pinInput').value.trim();
@@ -1244,7 +1247,7 @@ async function enterAdmin(){
 function exitAdmin(){
   isAdmin=false;admDate=null;document.body.classList.remove('admin');
   bookings={}; // drop booking records from memory when leaving owner mode
-  try{ localStorage.removeItem('sdDbSecret'); }catch(e){}
+  /* Keep the saved secret on this device so the next owner login only needs the PIN. */
   renderCal();
 }
 function admPickDate(k){admDate=k;renderCal();renderAdmin();}
