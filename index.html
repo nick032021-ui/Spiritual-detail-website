@@ -550,7 +550,7 @@ footer{border-top:1px solid var(--gold-line);padding:44px 0 34px;text-align:cent
     <p style="color:var(--fog);font-size:13px">Enter your 4-digit PIN to manage availability and view bookings.</p>
     <input id="pinInput" inputmode="numeric" maxlength="4" placeholder="••••">
     <input id="secretInput" type="password" placeholder="Database secret" autocomplete="off" style="letter-spacing:normal;text-align:left;font-size:14px;margin-top:0">
-    <div style="color:var(--fog);font-size:12px;margin:4px 0 2px">Paste your Firebase database secret to view bookings. Leave blank to manage availability only — the secret stays in this tab only, it is never saved in the site.</div>
+    <div style="color:var(--fog);font-size:12px;margin:4px 0 2px">Paste your Firebase database secret to view bookings. Leave blank to manage availability only — once entered, it is saved on this device so you stay logged in.</div>
     <div class="err" id="pinErr"></div>
     <div class="modal-actions">
       <button class="btn ghost" onclick="closePin()">Cancel</button>
@@ -727,7 +727,7 @@ function notifyCalendarUpdate(date,bk){
   }catch(e){console.error(e);}
 }
 function dbSecret(){
-  try{ return sessionStorage.getItem('sdDbSecret')||''; }catch(e){ return ''; }
+  try{ return localStorage.getItem('sdDbSecret')||''; }catch(e){ return ''; }
 }
 async function fb(path, method, body, useAuth){
   let url = `${FIREBASE_DB_URL}/sd/${path}.json`;
@@ -1224,10 +1224,11 @@ function closePin(){document.getElementById('pinModal').classList.remove('open')
 function checkPin(){
   const v=document.getElementById('pinInput').value.trim();
   if(v===cfg.pin){
-    /* The database secret is only ever kept in this tab's session storage —
-       never in the page, never logged — and only after the PIN checks out. */
+    /* The database secret is saved on this device (local storage) so owner
+       mode stays unlocked across refreshes — never in the page, never logged
+       — and only after the PIN checks out. */
     const s=document.getElementById('secretInput').value.trim();
-    if(s){ try{ sessionStorage.setItem('sdDbSecret', s); }catch(e){} }
+    if(s){ try{ localStorage.setItem('sdDbSecret', s); }catch(e){} }
     closePin();enterAdmin();
   }
   else document.getElementById('pinErr').textContent='Wrong PIN.';
@@ -1243,6 +1244,7 @@ async function enterAdmin(){
 function exitAdmin(){
   isAdmin=false;admDate=null;document.body.classList.remove('admin');
   bookings={}; // drop booking records from memory when leaving owner mode
+  try{ localStorage.removeItem('sdDbSecret'); }catch(e){}
   renderCal();
 }
 function admPickDate(k){admDate=k;renderCal();renderAdmin();}
@@ -1495,6 +1497,13 @@ async function toggleBookingLocation(date,ts){
   await loadAll();
   renderCal();
   renderGalleryDynamic();
+  /* Stay logged in: if the owner secret is saved on this device, restore owner mode so a refresh does not ask again. */
+  if(dbSecret()){
+    isAdmin=true;document.body.classList.add('admin');
+    if(!selSvc)selSvc=SERVICES[0];
+    await loadOwnerBookings();
+    renderCal();renderAdmin();renderPhotoMgmt();
+  }
 })();
 </script>
 </body>
