@@ -595,7 +595,7 @@ const MOBILE_FEE=30;
 const ADDONS_ONLY={id:'addons-only',name:'Add-Ons Only',price:0,sur:0,dur:'varies',addonsOnly:true};
 function findSvc(id){return id==='addons-only'?ADDONS_ONLY:SERVICES.find(s=>s.id===id);}
 function isIncluded(addonId){return !!(selSvc&&selSvc.includes&&selSvc.includes.includes(addonId));}
-const WEEKDAY_SLOTS=['9:00 AM','11:00 AM'];        // Mon-Fri
+const WEEKDAY_SLOTS=['7:00 AM','9:00 AM','11:00 AM'];        // Mon-Fri
 const WEEKEND_SLOTS=['9:00 AM','11:00 AM','1:00 PM','3:00 PM'];  // Sat-Sun
 const DEFAULT_SLOTS=WEEKEND_SLOTS;
 function slotsForDay(dateKey){
