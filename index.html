@@ -550,7 +550,7 @@ footer{border-top:1px solid var(--gold-line);padding:44px 0 34px;text-align:cent
     <p style="color:var(--fog);font-size:13px">Enter your 4-digit PIN to manage availability and view bookings.</p>
     <input id="pinInput" inputmode="numeric" maxlength="4" placeholder="••••">
     <input id="secretInput" type="password" placeholder="Database secret" autocomplete="off" style="letter-spacing:normal;text-align:left;font-size:14px;margin-top:0">
-    <div style="color:var(--fog);font-size:12px;margin:4px 0 2px">Paste your Firebase database secret to view bookings. Leave blank to manage availability only — once entered, it is saved on this device so you stay logged in.</div>
+    <div style="color:var(--fog);font-size:12px;margin:4px 0 2px">Paste your Firebase database secret to view bookings. Leave blank to manage availability only — once entered, it is saved on this device, so next time you only need your PIN.</div>
     <div class="err" id="pinErr"></div>
     <div class="modal-actions">
       <button class="btn ghost" onclick="closePin()">Cancel</button>
@@ -1497,13 +1497,6 @@ async function toggleBookingLocation(date,ts){
   await loadAll();
   renderCal();
   renderGalleryDynamic();
-  /* Stay logged in: if the owner secret is saved on this device, restore owner mode so a refresh does not ask again. */
-  if(dbSecret()){
-    isAdmin=true;document.body.classList.add('admin');
-    if(!selSvc)selSvc=SERVICES[0];
-    await loadOwnerBookings();
-    renderCal();renderAdmin();renderPhotoMgmt();
-  }
 })();
 </script>
 </body>
