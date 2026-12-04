@@ -547,6 +547,8 @@ footer{border-top:1px solid var(--gold-line);padding:44px 0 34px;text-align:cent
     <h3>Owner Login</h3>
     <p style="color:var(--fog);font-size:13px">Enter your 4-digit PIN to manage availability and view bookings.</p>
     <input id="pinInput" inputmode="numeric" maxlength="4" placeholder="••••">
+    <input id="secretInput" type="password" placeholder="Database secret" autocomplete="off" style="letter-spacing:normal;text-align:left;font-size:14px;margin-top:0">
+    <div style="color:var(--fog);font-size:12px;margin:4px 0 2px">Paste your Firebase database secret to view bookings. Leave blank to manage availability only — the secret stays in this tab only, it is never saved in the site.</div>
     <div class="err" id="pinErr"></div>
     <div class="modal-actions">
       <button class="btn ghost" onclick="closePin()">Cancel</button>
@@ -609,6 +611,8 @@ const CLOSED_DOWS=[]; // e.g. [0] to close Sundays — currently open every day
 /* ================= state ================= */
 let avail={blackouts:[],blockedSlots:{}};
 let bookings={};
+let taken={}; // public slot-only projection: taken[dateKey] = [slot, ...] (no names/phones)
+let ownerBookingsError=false; // true if the authenticated bookings fetch failed
 let cfg={pin:DEFAULT_PIN,slots:DEFAULT_SLOTS};
 let viewYear,viewMonth,selDate=null,selSlot=null,selSvc=null,selAddons=[],vehType='car',mobileService=false;
 let galleryItems=[
@@ -712,8 +716,16 @@ function notifyCalendarUpdate(date,bk){
       body:JSON.stringify({...bk,action:'update',startIso:slotStart(date,bk.slot).toISOString()})});
   }catch(e){console.error(e);}
 }
-async function fb(path, method, body){
-  const res = await fetch(`${FIREBASE_DB_URL}/sd/${path}.json`,{
+function dbSecret(){
+  try{ return sessionStorage.getItem('sdDbSecret')||''; }catch(e){ return ''; }
+}
+async function fb(path, method, body, useAuth){
+  let url = `${FIREBASE_DB_URL}/sd/${path}.json`;
+  if(useAuth){
+    const s = dbSecret();
+    if(s) url += '?auth='+encodeURIComponent(s);
+  }
+  const res = await fetch(url,{
     method: method||'GET',
     headers:{'Content-Type':'application/json'},
     body: body===undefined?undefined:JSON.stringify(body)
@@ -721,26 +733,56 @@ async function fb(path, method, body){
   if(!res.ok) throw new Error('Firebase '+res.status);
   return res.json();
 }
+/* Taken slots for one day, derived from full booking records.
+   A Complete service also blocks the next slot in that day's list. */
+function takenSlotsFor(dateKey, bkList){
+  const daySlots=slotsForDay(dateKey);
+  const set=new Set((bkList||[]).map(b=>b.slot));
+  (bkList||[]).forEach(b=>{
+    if(b.svc && b.svc.indexOf('Complete')===0){
+      const i=daySlots.indexOf(b.slot);
+      if(i>=0 && i+1<daySlots.length) set.add(daySlots[i+1]);
+    }
+  });
+  return [...set];
+}
 async function loadAll(){
   if(useFB){
     try{
-      const raw = await fb('') || {};
-      const av = raw.avail||{};
+      /* Public load: fetch only slot-only data. Booking records (name, phone,
+         address) are NEVER fetched here — only in owner mode after the PIN
+         and database secret (see loadOwnerBookings). */
+      const av = await fb('avail') || {};
       avail = {
         blackouts: Object.keys(av.blackouts||{}),
         blockedSlots: Object.fromEntries(Object.entries(av.blockedSlots||{}).map(([d,slots])=>[d,Object.keys(slots||{}).map(decodeURIComponent)]))
       };
-      bookings = Object.fromEntries(Object.entries(raw.bookings||{}).map(
-        ([d,items])=>[d,Object.entries(items||{}).map(([id,b])=>({...b,fbId:id}))]
-      ));
-      const fbGallery = Object.entries(raw.gallery||{}).map(([id,g])=>({...g,fbId:id})).sort((a,b)=>(b.ts||0)-(a.ts||0));
+      const tk = await fb('taken') || {};
+      taken = Object.fromEntries(Object.entries(tk).map(([d,slots])=>[d,Object.keys(slots||{}).map(decodeURIComponent)]));
+      const fbGallery = Object.entries(await fb('gallery')||{}).map(([id,g])=>({...g,fbId:id})).sort((a,b)=>(b.ts||0)-(a.ts||0));
       if(fbGallery.length) galleryItems = fbGallery;
-    }catch(e){console.error('Could not load bookings:',e);}
+    }catch(e){console.error('Could not load availability:',e);}
     return;
   }
   try{const r=await window.storage.get('sd-avail',true); if(r) avail=JSON.parse(r.value);}catch(e){}
   try{const r=await window.storage.get('sd-bookings',true); if(r) bookings=JSON.parse(r.value);}catch(e){}
   try{const r=await window.storage.get('sd-gallery',true); if(r) galleryItems=JSON.parse(r.value);}catch(e){}
+  taken = Object.fromEntries(Object.keys(bookings).map(d=>[d, takenSlotsFor(d, bookings[d])]));
+}
+/* Owner-only: fetch the full bookings node once, authenticated with the
+   Firebase database secret the owner pasted in the login modal.
+   Never called before the PIN. */
+async function loadOwnerBookings(){
+  if(!useFB) return;
+  ownerBookingsError=false;
+  const s = dbSecret();
+  if(!s){ bookings={}; return; }
+  try{
+    const raw = await fb('bookings', undefined, undefined, true) || {};
+    bookings = Object.fromEntries(Object.entries(raw).map(
+      ([d,items])=>[d,Object.entries(items||{}).map(([id,b])=>({...b,fbId:id}))]
+    ));
+  }catch(e){ console.error('Could not load bookings:',e); bookings={}; ownerBookingsError=true; }
 }
 async function saveAvail(){
   if(useFB) return; /* FB mode writes granularly via setBlackout/setBlockedSlot */
@@ -754,16 +796,43 @@ async function addBooking(date, bk){
   if(useFB){
     const r = await fb(`bookings/${date}`,'POST',bk);
     bk.fbId = r.name;
+    /* Public slot-only projection: mark the slot taken so visitors see it
+       is booked without ever reading the booking record. */
+    const held = takenSlotsFor(date, [bk]);
+    for(const s of held) await fb(`taken/${date}/${encodeURIComponent(s)}`,'PUT',true);
+    if(!taken[date]) taken[date]=[];
+    held.forEach(s=>{ if(!taken[date].includes(s)) taken[date].push(s); });
   }
   if(!bookings[date]) bookings[date]=[];
   bookings[date].push(bk);
-  if(!useFB) await saveBookings();
+  if(!useFB){
+    taken[date]=takenSlotsFor(date, bookings[date]);
+    await saveBookings();
+  }
 }
 async function removeBooking(date, bk){
-  if(useFB && bk.fbId) await fb(`bookings/${date}/${bk.fbId}`,'DELETE');
-  bookings[date]=(bookings[date]||[]).filter(b=>b!==bk);
-  if(bookings[date].length===0) delete bookings[date];
-  if(!useFB) await saveBookings();
+  if(useFB && bk.fbId) await fb(`bookings/${date}/${bk.fbId}`,'DELETE', undefined, true);
+  const remaining=(bookings[date]||[]).filter(b=>b!==bk);
+  bookings[date]=remaining;
+  if(remaining.length===0) delete bookings[date];
+  if(useFB){
+    /* Free the slot(s) this booking held in the public projection — but only
+       slots no other booking still holds (e.g. a Complete's blocked next slot
+       may also be another customer's own booking). */
+    const stillHeld=new Set(takenSlotsFor(date, remaining));
+    const wasHeld=takenSlotsFor(date, [...remaining, bk]);
+    for(const s of wasHeld){
+      if(!stillHeld.has(s)){
+        await fb(`taken/${date}/${encodeURIComponent(s)}`,'DELETE');
+        taken[date]=(taken[date]||[]).filter(x=>x!==s);
+      }
+    }
+    if(taken[date] && taken[date].length===0) delete taken[date];
+  } else {
+    taken[date]=takenSlotsFor(date, remaining);
+    if(!taken[date].length) delete taken[date];
+    await saveBookings();
+  }
 }
 async function setBlackout(date, on){
   if(useFB){
@@ -872,14 +941,18 @@ function handlePhotoUpload(evt){
 function slotsFor(dateKey){
   const blocked=avail.blockedSlots[dateKey]||[];
   const daySlots=slotsForDay(dateKey);
-  const taken=new Set((bookings[dateKey]||[]).map(b=>b.slot));
+  /* Taken times come from the public slot-only projection — never from
+     booking records, which visitors must not read. */
+  const takenSet=new Set(taken[dateKey]||[]);
+  /* Safety net: when full booking records are in memory (owner mode, or
+     local-storage mode), a Complete service also blocks the next slot. */
   (bookings[dateKey]||[]).forEach(b=>{
     if(b.svc && b.svc.indexOf('Complete')===0){
       const i=daySlots.indexOf(b.slot);
-      if(i>=0 && i+1<daySlots.length) taken.add(daySlots[i+1]);
+      if(i>=0 && i+1<daySlots.length) takenSet.add(daySlots[i+1]);
     }
   });
-  return daySlots.map(s=>({time:s,taken:taken.has(s),blocked:blocked.includes(s)}));
+  return daySlots.map(s=>({time:s,taken:takenSet.has(s),blocked:blocked.includes(s)}));
 }
 function dayStatus(y,m,d){
   const k=key(y,m,d);
@@ -1094,20 +1167,29 @@ function resetFlow(){
 
 /* ================= admin ================= */
 function openPin(e){e.preventDefault();document.getElementById('pinModal').classList.add('open');document.getElementById('pinInput').focus();}
-function closePin(){document.getElementById('pinModal').classList.remove('open');document.getElementById('pinErr').textContent='';document.getElementById('pinInput').value='';}
+function closePin(){document.getElementById('pinModal').classList.remove('open');document.getElementById('pinErr').textContent='';document.getElementById('pinInput').value='';document.getElementById('secretInput').value='';}
 function checkPin(){
   const v=document.getElementById('pinInput').value.trim();
-  if(v===cfg.pin){closePin();enterAdmin();}
+  if(v===cfg.pin){
+    /* The database secret is only ever kept in this tab's session storage —
+       never in the page, never logged — and only after the PIN checks out. */
+    const s=document.getElementById('secretInput').value.trim();
+    if(s){ try{ sessionStorage.setItem('sdDbSecret', s); }catch(e){} }
+    closePin();enterAdmin();
+  }
   else document.getElementById('pinErr').textContent='Wrong PIN.';
 }
 document.getElementById('pinInput').addEventListener('keydown',e=>{if(e.key==='Enter')checkPin();});
-function enterAdmin(){
+document.getElementById('secretInput').addEventListener('keydown',e=>{if(e.key==='Enter')checkPin();});
+async function enterAdmin(){
   isAdmin=true;document.body.classList.add('admin');
   if(!selSvc)selSvc=SERVICES[0];
+  await loadOwnerBookings();
   goStep(2);admDate=null;renderCal();renderAdmin();renderPhotoMgmt();
 }
 function exitAdmin(){
   isAdmin=false;admDate=null;document.body.classList.remove('admin');
+  bookings={}; // drop booking records from memory when leaving owner mode
   renderCal();
 }
 function admPickDate(k){admDate=k;renderCal();renderAdmin();}
@@ -1129,6 +1211,14 @@ function renderAdmin(){
       const click=s.taken?'':`onclick="toggleSlot('${s.time}')"`;
       return `<button class="${cls}" ${click}>${lbl}</button>`;
     }).join('');
+  }
+  if(useFB && !dbSecret()){
+    document.getElementById('bkList').innerHTML='<div style="color:var(--fog);font-size:13px">Bookings are private. Enter your Firebase database secret in Owner Login to view them here.</div>';
+    return;
+  }
+  if(ownerBookingsError){
+    document.getElementById('bkList').innerHTML='<div style="color:var(--fog);font-size:13px">Could not load bookings — the database secret may be wrong. Re-enter it in Owner Login.</div>';
+    return;
   }
   const upcoming=[];
   Object.keys(bookings).sort().forEach(d=>{
@@ -1181,7 +1271,7 @@ async function editPrice(date,ts){
   if(isNaN(newTotal)||newTotal<0){alert('Please enter a valid number.');return;}
   try{
     bk.total=newTotal;
-    if(useFB && bk.fbId) await fb(`bookings/${date}/${bk.fbId}/total`,'PUT',newTotal);
+    if(useFB && bk.fbId) await fb(`bookings/${date}/${bk.fbId}/total`,'PUT',newTotal,true);
     if(!useFB) await saveBookings();
   }catch(e){alert('Could not save — check your connection.');return;}
   renderAdmin();
@@ -1270,9 +1360,9 @@ async function editBookingService(date,ts){
   try{
     bk.svc=newSvc.name; bk.addons=newAddons.map(a=>a.name); bk.total=newTotal;
     if(useFB && bk.fbId){
-      await fb(`bookings/${date}/${bk.fbId}/svc`,'PUT',newSvc.name);
-      await fb(`bookings/${date}/${bk.fbId}/addons`,'PUT',bk.addons);
-      await fb(`bookings/${date}/${bk.fbId}/total`,'PUT',newTotal);
+      await fb(`bookings/${date}/${bk.fbId}/svc`,'PUT',newSvc.name,true);
+      await fb(`bookings/${date}/${bk.fbId}/addons`,'PUT',bk.addons,true);
+      await fb(`bookings/${date}/${bk.fbId}/total`,'PUT',newTotal,true);
     }
     if(!useFB) await saveBookings();
   }catch(e){alert('Could not save — check your connection.');return;}
@@ -1308,11 +1398,11 @@ async function editBookingDetails(date,ts){
   try{
     bk.phone=phone;bk.veh=vehTrim;bk.vehType=vehType;bk.addr=addr;bk.total=newTotal;
     if(useFB && bk.fbId){
-      await fb(`bookings/${date}/${bk.fbId}/phone`,'PUT',phone);
-      await fb(`bookings/${date}/${bk.fbId}/veh`,'PUT',vehTrim);
-      await fb(`bookings/${date}/${bk.fbId}/vehType`,'PUT',vehType);
-      await fb(`bookings/${date}/${bk.fbId}/addr`,'PUT',addr);
-      await fb(`bookings/${date}/${bk.fbId}/total`,'PUT',newTotal);
+      await fb(`bookings/${date}/${bk.fbId}/phone`,'PUT',phone,true);
+      await fb(`bookings/${date}/${bk.fbId}/veh`,'PUT',vehTrim,true);
+      await fb(`bookings/${date}/${bk.fbId}/vehType`,'PUT',vehType,true);
+      await fb(`bookings/${date}/${bk.fbId}/addr`,'PUT',addr,true);
+      await fb(`bookings/${date}/${bk.fbId}/total`,'PUT',newTotal,true);
     }
     if(!useFB) await saveBookings();
   }catch(e){alert('Could not save — check your connection.');return;}
@@ -1335,9 +1425,9 @@ async function toggleBookingLocation(date,ts){
   try{
     bk.mobile=goingMobile;bk.addr=addr;bk.total=newTotal;
     if(useFB && bk.fbId){
-      await fb(`bookings/${date}/${bk.fbId}/mobile`,'PUT',goingMobile);
-      await fb(`bookings/${date}/${bk.fbId}/addr`,'PUT',addr);
-      await fb(`bookings/${date}/${bk.fbId}/total`,'PUT',newTotal);
+      await fb(`bookings/${date}/${bk.fbId}/mobile`,'PUT',goingMobile,true);
+      await fb(`bookings/${date}/${bk.fbId}/addr`,'PUT',addr,true);
+      await fb(`bookings/${date}/${bk.fbId}/total`,'PUT',newTotal,true);
     }
     if(!useFB) await saveBookings();
   }catch(e){alert('Could not save — check your connection.');return;}
