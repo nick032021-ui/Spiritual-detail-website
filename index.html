@@ -256,7 +256,9 @@ body.admin .admin-panel{display:block}
 .past-count{background:var(--gold);color:#111;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:800;white-space:nowrap}
 .past-search{width:100%;box-sizing:border-box;margin:14px 0 4px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);color:var(--white);font-size:16px}
 .past-search:focus{outline:none;border-color:var(--gold)}
-.past-item{border-left:3px solid var(--gold);align-items:flex-start}
+.past-item{border-left:3px solid var(--gold);align-items:flex-start;flex-wrap:nowrap}
+.past-item>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.past-item .past-price{margin-left:auto;text-align:right}
 .past-price{color:var(--gold);font-weight:800;font-size:16px;white-space:nowrap}
 .past-more{width:100%;margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--gold-line);background:transparent;color:var(--gold);font-weight:700;cursor:pointer}
 .bk-item button{background:transparent;border:1px solid var(--line);color:var(--danger);border-radius:8px;padding:5px 10px;font-size:12px}
