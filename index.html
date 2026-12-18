@@ -249,6 +249,16 @@ body.admin .admin-panel{display:block}
 .bk-item{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
 .bk-item .who{color:var(--white);font-weight:600}
 .bk-item .meta{color:var(--fog)}
+.past-details{margin-top:34px;border-top:1px solid var(--gold-line);padding-top:22px}
+.past-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.past-head h4{margin:0}
+.past-sub{color:var(--fog);font-size:13px;margin-top:4px}
+.past-count{background:var(--gold);color:#111;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:800;white-space:nowrap}
+.past-search{width:100%;box-sizing:border-box;margin:14px 0 4px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);color:var(--white);font-size:16px}
+.past-search:focus{outline:none;border-color:var(--gold)}
+.past-item{border-left:3px solid var(--gold);align-items:flex-start}
+.past-price{color:var(--gold);font-weight:800;font-size:16px;white-space:nowrap}
+.past-more{width:100%;margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--gold-line);background:transparent;color:var(--gold);font-weight:700;cursor:pointer}
 .bk-item button{background:transparent;border:1px solid var(--line);color:var(--danger);border-radius:8px;padding:5px 10px;font-size:12px}
 .gcal-btn{display:inline-block;background:transparent;border:1px solid var(--gold-line);color:var(--gold);border-radius:8px;padding:5px 10px;font-size:12px;margin-right:6px}
 .admin-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
@@ -480,6 +490,15 @@ footer{border-top:1px solid var(--gold-line);padding:44px 0 34px;text-align:cent
           <div class="photo-mgmt-grid" id="photoMgmtGrid"></div>
           <h4 style="margin-top:24px">Upcoming Bookings</h4>
           <div class="bk-list" id="bkList"></div>
+          <div class="past-details" id="pastDetails">
+            <div class="past-head">
+              <div><h4>Past Details</h4><div class="past-sub">Every completed appointment, newest first.</div></div>
+              <span class="past-count" id="pastCount">0 saved</span>
+            </div>
+            <input class="past-search" id="pastSearch" type="search" placeholder="Search name, phone, car..." oninput="pastQuery=this.value;pastShown=10;renderPastDetails()">
+            <div class="bk-list" id="pastList"></div>
+            <button class="past-more hidden" id="pastMore" onclick="pastShown+=25;renderPastDetails()">Show more past details</button>
+          </div>
         </div>
       </div>
 
@@ -1252,6 +1271,34 @@ function exitAdmin(){
   renderCal();
 }
 function admPickDate(k){admDate=k;renderCal();renderAdmin();}
+let pastShown=10,pastQuery='';
+function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function slotMinutes(slot){const m=String(slot||'').match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);if(!m)return 0;let h=+m[1]%12;if(m[3]&&m[3].toUpperCase()==='PM')h+=12;return h*60+ +m[2];}
+function renderPastDetails(){
+  const listEl=document.getElementById('pastList');if(!listEl)return;
+  const countEl=document.getElementById('pastCount'),moreEl=document.getElementById('pastMore');
+  if((useFB&&!dbSecret())||ownerBookingsError){listEl.innerHTML='';countEl.textContent='0 saved';moreEl.classList.add('hidden');return;}
+  const now=new Date(),today=todayKey(),nowMin=now.getHours()*60+now.getMinutes();
+  const past=[];
+  Object.keys(bookings).forEach(d=>{(bookings[d]||[]).forEach(b=>{
+    if(d<today||(d===today&&slotMinutes(b.slot)<=nowMin))past.push({...b,date:d});
+  });});
+  past.sort((a,b)=>b.date.localeCompare(a.date)||slotMinutes(b.slot)-slotMinutes(a.slot));
+  countEl.textContent=past.length+' saved';
+  const q=pastQuery.trim().toLowerCase();
+  const filtered=q?past.filter(b=>[b.name,b.phone,b.addr,b.veh,b.svc,b.date,b.slot].join(' ').toLowerCase().includes(q)):past;
+  const shown=filtered.slice(0,pastShown);
+  listEl.innerHTML=shown.length?shown.map(b=>`
+    <div class="bk-item past-item">
+      <div><span class="who">${escHtml(b.name||'')}</span> <span class="meta">• ${escHtml(b.phone||'')}</span><br>
+      <span class="meta">📅 ${fmt(b.date)} • ${escHtml(b.slot||'')}<br>
+      📍 ${b.addr?escHtml((b.mobile?'Mobile — ':'')+b.addr):(b.mobile?'Mobile (no address on file)':'In-shop')}<br>
+      🚗 ${escHtml(b.veh||'')}${b.vehType==='suv'?' (SUV/Truck/Van)':''}<br>
+      ✨ ${escHtml(b.svc||'')}${b.addons&&b.addons.length?' + '+escHtml(b.addons.join(', ')):''}</span></div>
+      <div class="past-price">$${b.total!=null?escHtml(b.total):''}</div>
+    </div>`).join(''):'<div style="color:var(--fog);font-size:13px">'+(q?'No past details match that search.':'No past details yet.')+'</div>';
+  moreEl.classList.toggle('hidden',filtered.length<=pastShown);
+}
 function renderAdmin(){
   const tools=document.getElementById('admDateTools');
   const none=document.getElementById('admNoDate');
@@ -1272,11 +1319,11 @@ function renderAdmin(){
     }).join('');
   }
   if(useFB && !dbSecret()){
-    document.getElementById('bkList').innerHTML='<div style="color:var(--fog);font-size:13px">Bookings are private. Enter your Firebase database secret in Owner Login to view them here.</div>';
+    renderPastDetails();document.getElementById('bkList').innerHTML='<div style="color:var(--fog);font-size:13px">Bookings are private. Enter your Firebase database secret in Owner Login to view them here.</div>';
     return;
   }
   if(ownerBookingsError){
-    document.getElementById('bkList').innerHTML='<div style="color:var(--fog);font-size:13px">Could not load bookings — the database secret may be wrong. Re-enter it in Owner Login.</div>';
+    renderPastDetails();document.getElementById('bkList').innerHTML='<div style="color:var(--fog);font-size:13px">Could not load bookings — the database secret may be wrong. Re-enter it in Owner Login.</div>';
     return;
   }
   const upcoming=[];
@@ -1296,6 +1343,7 @@ function renderAdmin(){
       <button onclick="editPrice('${b.date}',${b.ts})" style="color:var(--gold);border-color:var(--gold-line)">Edit price</button>
       <button onclick="cancelBooking('${b.date}',${b.ts})">Cancel</button></div>
     </div>`).join(''):'<div style="color:var(--fog);font-size:13px">No upcoming bookings yet.</div>';
+  renderPastDetails();
 }
 async function toggleBlackout(){
   const i=avail.blackouts.indexOf(admDate);
