@@ -1366,7 +1366,7 @@ function renderPastDetails(){
       ✨ ${escHtml(b.svc||'')}${b.addons&&b.addons.length?' + '+escHtml(b.addons.join(', ')):''}</span>
       ${b.jobStatus?`<span class="status-badge">${b.jobStatus==='no-show'?'No-show':'Completed'}</span>`:''}
       <div class="past-actions">
-        <a class="${textDue(b.date)?'text-due':'text-wait'}" href="${rebookText(b)}">💬 Text again</a>
+        ${b.date>='2026-11-20'?`<a class="${textDue(b.date)?'text-due':'text-wait'}" href="${rebookText(b)}">💬 Text again</a>`:''}
       </div></div>
       <div class="past-price">$${b.total!=null?escHtml(b.total):''}</div>
     </div>`).join(''):'<div style="color:var(--fog);font-size:13px">'+(q?'No past details match that search.':'No past details yet.')+'</div>';
