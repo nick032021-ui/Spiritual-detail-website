@@ -35,6 +35,7 @@
 }
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
+section[id]{scroll-margin-top:90px}
 body{background:var(--ink);color:var(--white);font-family:'Inter',sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
 h1,h2,h3,.display{font-family:'Anton',sans-serif;letter-spacing:.03em;font-weight:400;text-transform:uppercase}
 .script{font-family:'Yellowtail',cursive;text-transform:none;letter-spacing:0}
@@ -336,7 +337,7 @@ footer{border-top:1px solid var(--gold-line);padding:44px 0 34px;text-align:cent
       <a href="#addons" class="hide-m">Add-Ons</a>
       <a href="#work" class="hide-m">Our Work</a>
       <a href="tel:+19518369058" class="phone-link">📞 951-836-9058</a>
-      <a href="#book" class="btn">Book Now</a>
+      <a href="#book" class="btn" onclick="scrollToBook(event)">Book Now</a>
     </nav>
   </div>
 </header>
@@ -357,7 +358,7 @@ footer{border-top:1px solid var(--gold-line);padding:44px 0 34px;text-align:cent
     <div class="kicker">Professional Auto Detailing</div>
     <div class="verse goldtext">Where Excellence Meets Passion in Every Detail</div>
     <div class="hero-ctas">
-      <a class="btn" href="#book">Book your appointment</a>
+      <a class="btn" href="#book" onclick="scrollToBook(event)">Book your appointment</a>
       <a class="btn ghost" href="#services">View packages</a>
       <a class="btn ghost" href="https://app.squareup.com/gift/ML23MVDAVFZCF/order" target="_blank" rel="noopener">🎁 Gift cards</a>
     </div>
@@ -1260,6 +1261,7 @@ async function confirmBooking(){
   }
   document.getElementById('step3').classList.add('hidden');
   document.getElementById('stepDone').classList.remove('hidden');
+  setTimeout(()=>{const el=document.getElementById('book');window.scrollTo({top:el.getBoundingClientRect().top+window.scrollY-84,behavior:'smooth'});},50);
   document.getElementById('doneSee').textContent=`See you then, ${name.split(' ')[0]}!`;
   document.getElementById('doneSummary').innerHTML=
     `<div class="done-row"><span>Service</span><b>${escHtml(selSvc.name)}${newBk.addons.length?' + '+escHtml(newBk.addons.join(', ')):''}</b></div>`+
@@ -1271,6 +1273,7 @@ async function confirmBooking(){
   document.getElementById('textConfirmBtn').href='sms:+19518369058?&body='+encodeURIComponent(confirmText);
   btn.disabled=false;btn.textContent='Confirm booking';
 }
+function scrollToBook(e){if(e)e.preventDefault();const el=document.getElementById('book');const y=el.getBoundingClientRect().top+window.scrollY-84;window.scrollTo({top:y,behavior:'smooth'});setTimeout(()=>{const y2=el.getBoundingClientRect().top+window.scrollY-84;if(Math.abs(window.scrollY-y2)>40)window.scrollTo({top:y2,behavior:'smooth'});},700);}
 function resetFlow(){
   selDate=null;selSlot=null;deniedSlot=null;selAddons=[];selSvc=null;vehType='car';mobileService=false;
   ['fName','fPhone','fVeh','fAddr','fDesc'].forEach(id=>document.getElementById(id).value='');
