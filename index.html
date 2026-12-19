@@ -504,6 +504,7 @@ footer{border-top:1px solid var(--gold-line);padding:44px 0 34px;text-align:cent
           <h4 style="margin-top:24px">Upcoming Bookings</h4>
           <div class="bk-list" id="bkList"></div>
           <div class="past-details" id="pastDetails">
+            <button class="past-more hidden" id="dueBanner" style="background:var(--gold);color:#111;border-color:var(--gold);font-weight:800;margin:0 0 16px" onclick="document.getElementById('pastDetails').scrollIntoView({behavior:'smooth'})"></button>
             <div class="past-head">
               <div><h4>Past Details</h4><div class="past-sub">Every completed appointment, newest first.</div></div>
               <span class="past-count" id="pastCount">0 saved</span>
@@ -1344,14 +1345,17 @@ function rebookText(b){
 function renderPastDetails(){
   const listEl=document.getElementById('pastList');if(!listEl)return;
   const countEl=document.getElementById('pastCount'),moreEl=document.getElementById('pastMore');
-  if((useFB&&!dbSecret())||ownerBookingsError){listEl.innerHTML='';countEl.textContent='0 saved';moreEl.classList.add('hidden');const mg=document.getElementById('moneyGrid');if(mg)mg.innerHTML='';return;}
+  if((useFB&&!dbSecret())||ownerBookingsError){listEl.innerHTML='';countEl.textContent='0 saved';moreEl.classList.add('hidden');const mg=document.getElementById('moneyGrid');if(mg)mg.innerHTML='';const bn=document.getElementById('dueBanner');if(bn)bn.classList.add('hidden');return;}
   const now=new Date(),today=todayKey(),nowMin=now.getHours()*60+now.getMinutes();
   const past=[];
   Object.keys(bookings).forEach(d=>{(bookings[d]||[]).forEach(b=>{
     const cancelled=/cancel/i.test(String(b.status||b.state||''));
     if(!cancelled&&b.jobStatus!=='no-show'&&Number(b.total)>0&&(b.jobStatus==='completed'||d<today||(d===today&&slotMinutes(b.slot)<=nowMin)))past.push({...b,date:d});
   });});
-  past.sort((a,b)=>b.date.localeCompare(a.date)||slotMinutes(b.slot)-slotMinutes(a.slot));
+  past.sort((a,b)=>(textDue(b.date)-textDue(a.date))||b.date.localeCompare(a.date)||slotMinutes(b.slot)-slotMinutes(a.slot));
+  const dueCount=past.filter(b=>textDue(b.date)).length;
+  const banner=document.getElementById('dueBanner');
+  if(banner){banner.classList.toggle('hidden',dueCount===0);banner.textContent='🔔 '+dueCount+(dueCount===1?' client is':' clients are')+' due for a text — gold buttons below';}
   countEl.textContent=past.length+' saved';
   renderMoney(past);
   const q=pastQuery.trim().toLowerCase();
