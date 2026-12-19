@@ -1370,7 +1370,7 @@ function renderPastDetails(){
   const now=new Date(),today=todayKey(),nowMin=now.getHours()*60+now.getMinutes();
   const past=[];
   Object.keys(bookings).forEach(d=>{(bookings[d]||[]).forEach(b=>{
-    const cancelled=/cancel/i.test(String(b.status||b.state||''));
+    const cancelled=/cancel/i.test(String(b.jobStatus||b.status||b.state||''));
     if(!cancelled&&b.jobStatus!=='no-show'&&Number(b.total)>0&&(b.jobStatus==='completed'||d<today||(d===today&&slotMinutes(b.slot)<=nowMin)))past.push({...b,date:d});
   });});
   past.sort((a,b)=>b.date.localeCompare(a.date)||slotMinutes(b.slot)-slotMinutes(a.slot));
